@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>STARK HELMET SYSTEM</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600&display=swap" rel="stylesheet">
+<style>
+
+body{
+  margin:0;
+  background:black;
+  color:#00f2ff;
+  font-family:'Orbitron',sans-serif;
+  overflow:hidden;
+}
+
+/* Helmet overlay */
+.overlay-top, .overlay-bottom{
+  position:absolute;
+  width:100%;
+  height:80px;
+  background:linear-gradient(to bottom, rgba(0,255,255,0.2), transparent);
+  pointer-events:none;
+}
+.overlay-bottom{
+  bottom:0;
+  background:linear-gradient(to top, rgba(0,255,255,0.2), transparent);
+}
+
+/* Core reactor */
+.core{
+  position:absolute;
+  top:50%;
+  left:50%;
+  width:300px;
+  height:300px;
+  border:3px solid #00f2ff;
+  border-radius:50%;
+  transform:translate(-50%,-50%);
+  box-shadow:0 0 40px #00f2ff;
+  animation:spin 6s linear infinite;
+}
+
+.innerCore{
+  position:absolute;
+  top:50%;
+  left:50%;
+  width:150px;
+  height:150px;
+  border-radius:50%;
+  background:radial-gradient(circle,#00f2ff,transparent);
+  transform:translate(-50%,-50%);
+  animation:pulse 2s infinite alternate;
+}
+
+/* Radar */
+.radar{
+  position:absolute;
+  top:50%;
+  left:50%;
+  width:2px;
+  height:150px;
+  background:#00f2ff;
+  transform-origin:bottom;
+  animation:radar 3s linear infinite;
+}
+
+/* Panels */
+.panel{
+  position:absolute;
+  width:220px;
+  height:140px;
+  border:1px solid #00f2ff;
+  background:rgba(0,255,255,0.05);
+  backdrop-filter:blur(4px);
+  padding:10px;
+  font-size:12px;
+}
+
+#leftPanel{left:20px;top:120px;}
+#rightPanel{right:20px;top:120px;}
+
+.clock{position:absolute;top:20px;right:20px;}
+.weather{position:absolute;top:50px;right:20px;}
+
+.status{
+  position:absolute;
+  bottom:40px;
+  left:50%;
+  transform:translateX(-50%);
+  text-align:center;
+  width:80%;
+  transition:0.3s;
+}
+
+.status.active{
+  text-shadow:0 0 20px #00f2ff;
+}
+
+video{
+  position:absolute;
+  bottom:20px;
+  left:20px;
+  width:220px;
+  border:1px solid #00f2ff;
+}
+
+.faceBox{
+  position:absolute;
+  border:2px solid red;
+  display:none;
+}
+
+/* Animations */
+@keyframes spin{
+  from{transform:translate(-50%,-50%) rotate(0deg);}
+  to{transform:translate(-50%,-50%) rotate(360deg);}
+}
+
+@keyframes radar{
+  from{transform:rotate(0deg);}
+  to{transform:rotate(360deg);}
+}
+
+@keyframes pulse{
+  from{opacity:0.5;}
+  to{opacity:1;}
+}
+
+</style>
+</head>
+<body>
+
+<div class="overlay-top"></div>
+<div class="overlay-bottom"></div>
+
+<div class="core"></div>
+<div class="innerCore"></div>
+<div class="radar"></div>
+
+<div class="panel" id="leftPanel">SYSTEM STATUS<br>All systems nominal</div>
+<div class="panel" id="rightPanel">THREAT LEVEL<br>Normal</div>
+
+<div class="clock" id="clock"></div>
+<div class="weather" id="weather"></div>
+
+<div class="status" id="status">Say "Stark" to activate</div>
+
+<video id="video" autoplay muted></video>
+<div class="faceBox" id="faceBox"></div>
+
+<script>
+
+const OPENAI_KEY="YOUR_OPENAI_KEY";
+let wakeWord="stark";
+let lastFrame=null;
+
+startSystem();
+
+function startSystem(){
+  startClock();
+  startWeather();
+  startCamera();
+  startListening();
+  startDiagnostics();
+}
+
+function startClock(){
+  setInterval(()=>{
+    document.getElementById("clock").innerText=
+    new Date().toLocaleTimeString();
+  },1000);
+}
+
+function startWeather(){
+  navigator.geolocation.getCurrentPosition(pos=>{
+    fetch(`https://api.open-meteo.com/v1/forecast?latitude=${pos.coords.latitude}&longitude=${pos.coords.longitude}&current_weather=true`)
+    .then(r=>r.json())
+    .then(data=>{
+      document.getElementById("weather").innerText=
+      "Temp "+data.current_weather.temperature+"°C";
+    });
+  });
+}
+
+async function startCamera(){
+  const stream=await navigator.mediaDevices.getUserMedia({video:true});
+  const video=document.getElementById("video");
+  video.srcObject=stream;
+  detectMotion();
+}
+
+function detectMotion(){
+  const video=document.getElementById("video");
+  const canvas=document.createElement("canvas");
+  const ctx=canvas.getContext("2d");
+
+  setInterval(()=>{
+    canvas.width=video.videoWidth;
+    canvas.height=video.videoHeight;
+    ctx.drawImage(video,0,0);
+    let frame=ctx.getImageData(0,0,canvas.width,canvas.height);
+
+    if(lastFrame){
+      let diff=0;
+      for(let i=0;i<frame.data.length;i+=20){
+        diff+=Math.abs(frame.data[i]-lastFrame.data[i]);
+      }
+      if(diff>50000){
+        document.getElementById("rightPanel").innerHTML="THREAT LEVEL<br>ELEVATED";
+      }
+    }
+    lastFrame=frame;
+  },500);
+}
+
+function startDiagnostics(){
+  setInterval(()=>{
+    document.getElementById("leftPanel").innerHTML=
+    "SYSTEM STATUS<br>Core stable<br>Power optimal<br>Neural link active";
+  },2000);
+}
+
+function startListening(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  const recognition=new SR();
+  recognition.continuous=true;
+  recognition.lang="en-US";
+
+  recognition.onresult=async function(e){
+    let text=e.results[e.results.length-1][0].transcript.toLowerCase();
+
+    if(text.includes(wakeWord)){
+      document.getElementById("status").classList.add("active");
+      speak("Yes Drew");
+      return;
+    }
+
+    let response=await askAI(text);
+    speak(response);
+    document.getElementById("status").innerText=response;
+    document.getElementById("status").classList.remove("active");
+  };
+
+  recognition.start();
+}
+
+async function askAI(message){
+  const res=await fetch("https://api.openai.com/v1/chat/completions",{
+    method:"POST",
+    headers:{
+      "Content-Type":"application/json",
+      "Authorization":"Bearer "+OPENAI_KEY
+    },
+    body:JSON.stringify({
+      model:"gpt-4o-mini",
+      messages:[{role:"user",content:message}]
+    })
+  });
+  const data=await res.json();
+  return data.choices[0].message.content;
+}
+
+function speak(text){
+  let utter=new SpeechSynthesisUtterance(text);
+  utter.pitch=0.8;
+  speechSynthesis.speak(utter);
+}
+
+</script>
+
+</body>
+</html>
